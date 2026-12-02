@@ -4,6 +4,8 @@ import uk.ac.ebi.protvar.input.VariantFormat;
 import uk.ac.ebi.protvar.input.VariantInput;
 import uk.ac.ebi.protvar.input.parser.VariantParser;
 import uk.ac.ebi.protvar.input.parser.protein.ProteinParser;
+import uk.ac.ebi.protvar.model.Identifier;
+import uk.ac.ebi.protvar.model.MappingRequest;
 import uk.ac.ebi.protvar.types.IdentifierType;
 import java.util.regex.Pattern;
 
@@ -56,6 +58,18 @@ public class InputTypeResolver {
      *
      * <p>Use this method when resolving identifiers for browse queries (POST /mapping with ids[]).
      */
+    /** Fills in missing ids[] types (auto-detect; ambiguous values fall back to GENE). Used by /mapping and /download. */
+    public static void resolveMissingTypes(MappingRequest request) {
+        if (request.getIds() == null || request.getIds().isEmpty()) return;
+        request.setIds(request.getIds().stream()
+                .map(id -> {
+                    if (id.type() != null) return id;
+                    IdentifierType detected = resolveIdentifier(id.value());
+                    return new Identifier(detected != null ? detected : IdentifierType.GENE, id.value());
+                })
+                .toList());
+    }
+
     public static IdentifierType resolveIdentifier(String input) {
         if (input == null || input.trim().isEmpty()) return null;
         String trimmed = input.trim();

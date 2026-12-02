@@ -24,6 +24,7 @@ import uk.ac.ebi.protvar.service.DownloadService;
 import uk.ac.ebi.protvar.service.DownloadStatusService;
 import uk.ac.ebi.protvar.service.MappingService;
 import uk.ac.ebi.protvar.service.UploadFilterService;
+import uk.ac.ebi.protvar.utils.InputTypeResolver;
 import uk.ac.ebi.protvar.utils.MappingRequestValidator;
 
 import java.io.FileInputStream;
@@ -91,6 +92,8 @@ public class DownloadController implements WebMvcConfigurer {
         if (validationError.isPresent()) {
             return ResponseEntity.badRequest().body(Map.of("error", validationError.get()));
         }
+
+        InputTypeResolver.resolveMissingTypes(request);
 
         if (guard.undeliverable(request.getEmail())) {
             downloadStatusService.increment("bad-email");

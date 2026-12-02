@@ -43,7 +43,11 @@ public class GeneConverter {
 				.flatMap(entry -> {
 					String ensg = entry.getKey();
 					List<GenomeToProteinMapping> mappingList = entry.getValue();
-					GenomeToProteinMapping representative = mappingList.get(0);
+					// gene-level fields come from the canonical (then MANE) row, not whichever row the DB returned first
+					GenomeToProteinMapping representative = mappingList.stream()
+							.min(Comparator.comparingInt(this::rowRank)
+									.thenComparing(GenomeToProteinMapping::getAccession, Comparator.nullsLast(Comparator.naturalOrder())))
+							.orElseThrow();
 
 					return altBases.stream().map(altBase -> {
 						var isoforms = isoformConverter.createIsoforms(altBase, mappingList, scoreMap);
@@ -91,6 +95,10 @@ public class GeneConverter {
 		if (hasCanonical(mappings)) return 1;
 		if (hasMane(mappings)) return 2;
 		return 3;
+	}
+
+	private int rowRank(GenomeToProteinMapping m) {
+		return m.isCanonical() ? (m.isManeSelect() ? 0 : 1) : (m.isManeSelect() ? 2 : 3);
 	}
 
 	private boolean hasCanonicalAndMane(List<GenomeToProteinMapping> mappings) {

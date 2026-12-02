@@ -11,12 +11,10 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import uk.ac.ebi.protvar.cache.UniprotAccessionCache;
-import uk.ac.ebi.protvar.model.Identifier;
 import uk.ac.ebi.protvar.model.MappingRequest;
 import uk.ac.ebi.protvar.model.response.PagedMappingResponse;
 import uk.ac.ebi.protvar.repo.MappingRepo;
 import uk.ac.ebi.protvar.service.MappingService;
-import uk.ac.ebi.protvar.types.IdentifierType;
 import uk.ac.ebi.protvar.utils.InputTypeResolver;
 import uk.ac.ebi.protvar.utils.MappingRequestValidator;
 
@@ -169,17 +167,7 @@ public class MappingController {
             return new ResponseEntity<>(mappingService.get(request), HttpStatus.OK);
         }
 
-        // ids[]: auto-detect missing types
-        if (request.getIds() != null && !request.getIds().isEmpty()) {
-            List<Identifier> resolvedIds = request.getIds().stream()
-                    .map(id -> {
-                        if (id.type() != null) return id;
-                        IdentifierType detected = InputTypeResolver.resolveIdentifier(id.value());
-                        return new Identifier(detected != null ? detected : IdentifierType.GENE, id.value());
-                    })
-                    .collect(Collectors.toList());
-            request.setIds(resolvedIds);
-        }
+        InputTypeResolver.resolveMissingTypes(request);
 
         return new ResponseEntity<>(mappingService.get(request), HttpStatus.OK);
     }
