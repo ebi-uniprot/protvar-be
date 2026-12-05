@@ -1,6 +1,6 @@
 package uk.ac.ebi.protvar;
 
-import uk.ac.ebi.protvar.cache.RedisKeys;
+import uk.ac.ebi.protvar.cache.CacheKeys;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -13,6 +13,7 @@ import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CachingConfigurer;
 import org.springframework.cache.interceptor.CacheErrorHandler;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
@@ -32,6 +33,7 @@ import java.time.Duration;
 import java.util.Map;
 
 @Configuration
+@ConditionalOnProperty(name = "app.cache", havingValue = "redis", matchIfMissing = true)
 public class RedisConfig implements CachingConfigurer {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(RedisConfig.class);
@@ -192,11 +194,11 @@ public class RedisConfig implements CachingConfigurer {
         // protein caches expire so stale entries don't fill Redis and push out uploads (LRU)
         RedisCacheConfiguration proteinConfig = config.entryTtl(retention.getProteinCache());
         Map<String, RedisCacheConfiguration> perCache = Map.of(
-                RedisKeys.Cache.INPUTS, submissionConfig,
-                RedisKeys.Cache.INPUT_BUILDS, submissionConfig,
-                RedisKeys.Cache.INPUT_SUMMARIES, submissionConfig,
-                RedisKeys.Cache.UNIPROT_ENTRY_BY_ACCESSION, proteinConfig,
-                RedisKeys.Cache.STRUCTURES_BY_ACCESSION, proteinConfig
+                CacheKeys.Cache.INPUTS, submissionConfig,
+                CacheKeys.Cache.INPUT_BUILDS, submissionConfig,
+                CacheKeys.Cache.INPUT_SUMMARIES, submissionConfig,
+                CacheKeys.Cache.UNIPROT_ENTRY_BY_ACCESSION, proteinConfig,
+                CacheKeys.Cache.STRUCTURES_BY_ACCESSION, proteinConfig
         );
 
         return RedisCacheManager.builder(connectionFactory)

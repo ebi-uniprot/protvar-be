@@ -1,6 +1,6 @@
 package uk.ac.ebi.protvar.repo;
 
-import uk.ac.ebi.protvar.cache.RedisKeys;
+import uk.ac.ebi.protvar.cache.CacheKeys;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -52,7 +52,7 @@ public class FunctionRepo {
      * The protein's UniProt entry, everything except features[] (see getFeatures). Result is cached;
      * `null` results are cached too so a missing accession isn't re-queried.
      */
-    @Cacheable(value = RedisKeys.Cache.UNIPROT_ENTRY_BY_ACCESSION, key = "#accession")
+    @Cacheable(value = CacheKeys.Cache.UNIPROT_ENTRY_BY_ACCESSION, key = "#accession")
     public UPEntry getEntry(String accession) {
         if (accession == null) return null;
 

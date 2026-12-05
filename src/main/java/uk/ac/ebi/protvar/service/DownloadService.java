@@ -3,10 +3,9 @@ package uk.ac.ebi.protvar.service;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import uk.ac.ebi.protvar.messaging.RabbitMQConfig;
+import uk.ac.ebi.protvar.messaging.DownloadQueue;
 import uk.ac.ebi.protvar.model.DownloadRequest;
 import uk.ac.ebi.protvar.model.response.DownloadState;
 import uk.ac.ebi.protvar.model.response.DownloadResponse;
@@ -28,7 +27,7 @@ public class DownloadService {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(DownloadService.class);
 
-    private final RabbitTemplate rabbitTemplate;
+    private final DownloadQueue downloadQueue;
     private final DownloadStatusService downloadStatusService;
     private final DevReportService devReport;
 
@@ -39,8 +38,8 @@ public class DownloadService {
         String id = downloadRequest.getFname();
 
         try {
-            rabbitTemplate.convertAndSend("", RabbitMQConfig.DOWNLOAD_QUEUE, downloadRequest);
-            downloadStatusService.markQueued(id);
+            downloadStatusService.markQueued(id); // before sending, so a fast worker's PROCESSING isn't overwritten
+            downloadQueue.send(downloadRequest);
             LOGGER.info("Queued request: {}", id);
         } catch (Exception e) {
             LOGGER.error("Error queuing request {}", id, e);

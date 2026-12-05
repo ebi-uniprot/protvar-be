@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.jdbc.DataSourceBuilder;
 import org.springframework.context.annotation.Bean;
@@ -29,8 +30,10 @@ public class ApplicationConfig {
 
     private final ObjectMapper objectMapper;
 
+    /** Postgres; app.database other than postgres switches it off, so another DataSource can be supplied. */
     @Bean
     @Primary
+    @ConditionalOnProperty(name = "app.database", havingValue = "postgres", matchIfMissing = true)
     @ConfigurationProperties("protvar.datasource")
     public DataSource dataSource(){
         return DataSourceBuilder.create().build();

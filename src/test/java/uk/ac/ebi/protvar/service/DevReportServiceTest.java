@@ -2,7 +2,7 @@ package uk.ac.ebi.protvar.service;
 
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
-import org.springframework.data.redis.core.RedisTemplate;
+import uk.ac.ebi.protvar.store.KeyValueStore;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
@@ -36,7 +36,7 @@ class DevReportServiceTest {
     @Test
     @SuppressWarnings("unchecked")
     void capturesErrorLogLinesOnly() {
-        DevReportService svc = new DevReportService(mock(RedisTemplate.class), mock(DownloadStatusService.class));
+        DevReportService svc = new DevReportService(mock(KeyValueStore.class), mock(DownloadStatusService.class));
         ReflectionTestUtils.setField(svc, "cron", "0 0 8 * * MON");
         svc.captureErrorLogs();
         org.slf4j.Logger log = LoggerFactory.getLogger("uk.ac.ebi.protvar.SomeParser");

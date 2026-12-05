@@ -1,6 +1,6 @@
 package uk.ac.ebi.protvar.service;
 
-import uk.ac.ebi.protvar.cache.RedisKeys;
+import uk.ac.ebi.protvar.cache.CacheKeys;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -10,7 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.redis.core.RedisTemplate;
+import uk.ac.ebi.protvar.store.KeyValueStore;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import uk.ac.ebi.protvar.model.DownloadRequest;
@@ -40,7 +40,7 @@ public class DevReportService {
     private static final int RECENT_MAX = 50;
     private static final String OFF = "-";
 
-    private final RedisTemplate<String, Object> redisTemplate;
+    private final KeyValueStore kv;
     private final DownloadStatusService downloadStatusService;
 
     @Value("${cache.version:v1}")
@@ -55,15 +55,14 @@ public class DevReportService {
     private final Deque<String> recentErrors = new ConcurrentLinkedDeque<>();
 
     private String key(String k) {
-        return RedisKeys.key(cacheVersion, k);
+        return CacheKeys.key(cacheVersion, k);
     }
 
     /** Email the dev address now, unless this category was already emailed in the last hour. */
     public void urgent(String category, DownloadRequest request, List<String> inputs, Throwable t) {
         boolean first = true;
         try {
-            first = !Boolean.FALSE.equals(redisTemplate.opsForValue()
-                    .setIfAbsent(key(RedisKeys.Report.SENT + category), 1, Duration.ofHours(1)));
+            first = kv.setIfAbsent(key(CacheKeys.Report.SENT + category), 1, Duration.ofHours(1));
         } catch (Exception e) {
             LOGGER.warn("Urgent throttle check failed: {}", e.getMessage());
         }
@@ -100,15 +99,15 @@ public class DevReportService {
         try {
             errorCounts.forEach((logger, count) -> {
                 long n = count.getAndSet(0);
-                if (n > 0) redisTemplate.opsForValue().increment(key(RedisKeys.Report.ERRORS + logger), n);
+                if (n > 0) kv.increment(key(CacheKeys.Report.ERRORS + logger), n);
             });
             String line;
             boolean pushed = false;
             while ((line = recentErrors.pollLast()) != null) { // oldest first, so the list ends newest first
-                redisTemplate.opsForList().leftPush(key(RedisKeys.Report.RECENT), line);
+                kv.listPush(key(CacheKeys.Report.RECENT), line);
                 pushed = true;
             }
-            if (pushed) redisTemplate.opsForList().trim(key(RedisKeys.Report.RECENT), 0, RECENT_MAX - 1);
+            if (pushed) kv.listTrim(key(CacheKeys.Report.RECENT), 0, RECENT_MAX - 1);
         } catch (Exception e) {
             LOGGER.warn("Report flush failed: {}", e.getMessage());
         }
@@ -119,12 +118,12 @@ public class DevReportService {
         flush();
         try {
             // one pod sends it
-            if (!Boolean.TRUE.equals(redisTemplate.opsForValue().setIfAbsent(key(RedisKeys.Report.LOCK), 1, Duration.ofHours(1))))
+            if (!kv.setIfAbsent(key(CacheKeys.Report.LOCK), 1, Duration.ofHours(1)))
                 return;
             LocalDate today = LocalDate.now();
             Map<String, Long> downloads = lastWeek(downloadStatusService.getCounters(), today);
-            Map<String, Long> errors = readCounters(key(RedisKeys.Report.ERRORS));
-            List<Object> recent = redisTemplate.opsForList().range(key(RedisKeys.Report.RECENT), 0, -1);
+            Map<String, Long> errors = readCounters(key(CacheKeys.Report.ERRORS));
+            List<Object> recent = kv.listRange(key(CacheKeys.Report.RECENT), 0, -1);
             if (errors.isEmpty() && downloads.isEmpty()) {
                 LOGGER.info("No activity since the last report; nothing sent");
                 return;
@@ -140,9 +139,9 @@ public class DevReportService {
 
             Email.notifyDev(String.format("ProtVar %s weekly report: %d errors", env, errorTotal), body.toString());
 
-            Set<String> keys = new HashSet<>(Optional.ofNullable(redisTemplate.keys(key(RedisKeys.Report.ERRORS) + "*")).orElse(Set.of()));
-            keys.add(key(RedisKeys.Report.RECENT));
-            redisTemplate.delete(keys);
+            Set<String> keys = new HashSet<>(kv.keysWithPrefix(key(CacheKeys.Report.ERRORS)));
+            keys.add(key(CacheKeys.Report.RECENT));
+            kv.delete(keys);
         } catch (Exception e) {
             LOGGER.warn("Weekly report failed: {}", e.getMessage());
         }
@@ -162,10 +161,9 @@ public class DevReportService {
 
     private Map<String, Long> readCounters(String prefix) {
         Map<String, Long> out = new TreeMap<>();
-        Set<String> keys = redisTemplate.keys(prefix + "*");
-        if (keys == null) return out;
+        Set<String> keys = kv.keysWithPrefix(prefix);
         for (String k : keys) {
-            Object v = redisTemplate.opsForValue().get(k);
+            Object v = kv.get(k);
             long n = v instanceof Number num ? num.longValue() : v != null ? Long.parseLong(v.toString()) : 0L;
             if (n > 0) out.put(k.substring(prefix.length()), n);
         }

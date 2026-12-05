@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.support.AmqpHeaders;
 import org.springframework.messaging.handler.annotation.Header;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import uk.ac.ebi.protvar.processor.DownloadProcessor;
 import uk.ac.ebi.protvar.model.DownloadRequest;
@@ -26,6 +27,7 @@ import java.io.IOException;
  * forever (Redis state was set, but markFailed never ran).
  */
 @Component
+@ConditionalOnProperty(name = "app.queue", havingValue = "rabbitmq", matchIfMissing = true)
 @RequiredArgsConstructor
 public class DownloadRequestListener {
     private static final Logger LOGGER = LoggerFactory.getLogger(DownloadRequestListener.class);

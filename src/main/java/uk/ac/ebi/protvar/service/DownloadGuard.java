@@ -1,12 +1,12 @@
 package uk.ac.ebi.protvar.service;
 
-import uk.ac.ebi.protvar.cache.RedisKeys;
+import uk.ac.ebi.protvar.cache.CacheKeys;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.redis.core.RedisTemplate;
+import uk.ac.ebi.protvar.store.KeyValueStore;
 import org.springframework.stereotype.Component;
 
 import javax.naming.Context;
@@ -40,7 +40,7 @@ public class DownloadGuard {
     private static final List<String> RESERVED_DOMAINS = List.of("example.com", "example.net", "example.org");
     private static final List<String> RESERVED_TLDS = List.of("example", "test", "invalid", "localhost");
 
-    private final RedisTemplate<String, Object> redisTemplate;
+    private final KeyValueStore kv;
 
     @Value("${app.download.rate-limit.per-hour:100}")
     private int perHour;
@@ -52,11 +52,11 @@ public class DownloadGuard {
     public boolean rateLimited(HttpServletRequest http) {
         if (perHour <= 0) return false;
         String ip = clientIp(http);
-        String key = RedisKeys.key(cacheVersion, RedisKeys.Download.RATE + ip);
+        String key = CacheKeys.key(cacheVersion, CacheKeys.Download.RATE + ip);
         try {
-            Long n = redisTemplate.opsForValue().increment(key);
-            if (n != null && n == 1) redisTemplate.expire(key, Duration.ofHours(1));
-            if (n != null && n > perHour) {
+            long n = kv.increment(key);
+            if (n == 1) kv.expire(key, Duration.ofHours(1));
+            if (n > perHour) {
                 if (n == perHour + 1) LOGGER.warn("Download rate limit hit by {}", ip);
                 return true;
             }

@@ -1,14 +1,14 @@
 package uk.ac.ebi.protvar.cache;
 
 /**
- * Everything the BE stores in Redis. Every key is prefixed with cache.version (e.g. "v1"),
- * so bumping it moves to a fresh namespace:
+ * Everything the BE caches or stores in Redis.
+ * In Redis every key is prefixed with cache.version (e.g. "v1"), so bumping it moves to a fresh namespace:
  * - Spring caches ({@link Cache}): "v1::{cache}::{key}" (RedisConfig)
  * - keys written by hand ({@link Download}, {@link Report}): "v1:{key}" (see {@link #key})
  */
-public final class RedisKeys {
+public final class CacheKeys {
 
-    private RedisKeys() {}
+    private CacheKeys() {}
 
     /** Prefixes a hand-written key with the cache version: "v1:{key}". */
     public static String key(String cacheVersion, String key) {

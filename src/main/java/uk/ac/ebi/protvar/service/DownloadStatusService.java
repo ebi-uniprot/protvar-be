@@ -1,11 +1,11 @@
 package uk.ac.ebi.protvar.service;
 
-import uk.ac.ebi.protvar.cache.RedisKeys;
+import uk.ac.ebi.protvar.cache.CacheKeys;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.redis.core.RedisTemplate;
+import uk.ac.ebi.protvar.store.KeyValueStore;
 import org.springframework.stereotype.Service;
 import uk.ac.ebi.protvar.config.RetentionProperties;
 import uk.ac.ebi.protvar.model.response.DownloadState;
@@ -47,7 +47,7 @@ public class DownloadStatusService {
 
     private static final java.time.Duration BY_DAY_TTL = java.time.Duration.ofDays(400);
 
-    private final RedisTemplate<String, Object> redisTemplate;
+    private final KeyValueStore kv;
     private final RetentionProperties retention;
 
     // Versioned namespace — mirrors the RedisCacheManager prefix applied to
@@ -57,16 +57,16 @@ public class DownloadStatusService {
     private String cacheVersion;
 
     private String key(String id) {
-        return RedisKeys.key(cacheVersion, RedisKeys.Download.STATUS + id);
+        return CacheKeys.key(cacheVersion, CacheKeys.Download.STATUS + id);
     }
 
     private String counterPrefix() {
-        return RedisKeys.key(cacheVersion, RedisKeys.Download.COUNTS);
+        return CacheKeys.key(cacheVersion, CacheKeys.Download.COUNTS);
     }
 
     public DownloadStatus get(String id) {
         try {
-            Object raw = redisTemplate.opsForValue().get(key(id));
+            Object raw = kv.get(key(id));
             return raw instanceof DownloadStatus ds ? ds : null;
         } catch (Exception e) {
             LOGGER.warn("Failed to read status for {}: {}", id, e.getMessage());
@@ -76,7 +76,7 @@ public class DownloadStatusService {
 
     public void put(String id, DownloadStatus status) {
         try {
-            redisTemplate.opsForValue().set(key(id), status, retention.getDownloads());
+            kv.set(key(id), status, retention.getDownloads());
         } catch (Exception e) {
             LOGGER.warn("Failed to write status for {}: {}", id, e.getMessage());
         }
@@ -141,10 +141,10 @@ public class DownloadStatusService {
     public void increment(String name) {
         try {
             String today = java.time.LocalDate.now().toString();
-            redisTemplate.opsForValue().increment(counterPrefix() + name + ":total");
+            kv.increment(counterPrefix() + name + ":total");
             String day = counterPrefix() + name + ":by-day:" + today;
-            Long n = redisTemplate.opsForValue().increment(day);
-            if (n != null && n == 1) redisTemplate.expire(day, BY_DAY_TTL); // keeps a year + a month for comparisons
+            long n = kv.increment(day);
+            if (n == 1) kv.expire(day, BY_DAY_TTL); // keeps a year + a month for comparisons
         } catch (Exception e) {
             LOGGER.warn("Failed to increment counter '{}': {}", name, e.getMessage());
         }
@@ -159,10 +159,9 @@ public class DownloadStatusService {
         java.util.Map<String, Long> out = new java.util.LinkedHashMap<>();
         try {
             String prefix = counterPrefix();
-            java.util.Set<String> keys = redisTemplate.keys(prefix + "*");
-            if (keys == null) return out;
+            java.util.Set<String> keys = kv.keysWithPrefix(prefix);
             for (String key : new java.util.TreeSet<>(keys)) {
-                Object v = redisTemplate.opsForValue().get(key);
+                Object v = kv.get(key);
                 long n = v instanceof Number ? ((Number) v).longValue()
                         : v != null ? Long.parseLong(v.toString()) : 0L;
                 out.put(key.substring(prefix.length()), n);

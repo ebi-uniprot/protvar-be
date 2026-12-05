@@ -1,12 +1,11 @@
 package uk.ac.ebi.protvar.service;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.test.util.ReflectionTestUtils;
 import uk.ac.ebi.protvar.config.RetentionProperties;
 import uk.ac.ebi.protvar.model.response.DownloadState;
 import uk.ac.ebi.protvar.model.response.DownloadStatus;
+import uk.ac.ebi.protvar.store.KeyValueStore;
 
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicReference;
@@ -20,15 +19,12 @@ class DownloadStatusProgressTest {
     private final AtomicReference<Object> stored = new AtomicReference<>();
     private final DownloadStatusService svc;
 
-    @SuppressWarnings("unchecked")
     DownloadStatusProgressTest() {
-        RedisTemplate<String, Object> redis = mock(RedisTemplate.class);
-        ValueOperations<String, Object> ops = mock(ValueOperations.class);
-        when(redis.opsForValue()).thenReturn(ops);
-        when(ops.get(anyString())).thenAnswer(i -> stored.get());
+        KeyValueStore kv = mock(KeyValueStore.class);
+        when(kv.get(anyString())).thenAnswer(i -> stored.get());
         doAnswer(i -> { stored.set(i.getArgument(1)); return null; })
-                .when(ops).set(anyString(), any(), any(Duration.class));
-        svc = new DownloadStatusService(redis, new RetentionProperties());
+                .when(kv).set(anyString(), any(), any(Duration.class));
+        svc = new DownloadStatusService(kv, new RetentionProperties());
         ReflectionTestUtils.setField(svc, "cacheVersion", "v1");
     }
 

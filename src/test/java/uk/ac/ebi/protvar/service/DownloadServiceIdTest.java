@@ -1,7 +1,7 @@
 package uk.ac.ebi.protvar.service;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import uk.ac.ebi.protvar.messaging.DownloadQueue;
 import uk.ac.ebi.protvar.model.response.DownloadState;
 
 import java.util.List;
@@ -24,7 +24,7 @@ class DownloadServiceIdTest {
     @Test
     void nonUuidIsNeverLookedUp() {
         DownloadStatusService status = mock(DownloadStatusService.class);
-        DownloadService svc = new DownloadService(mock(RabbitTemplate.class), status, mock(DevReportService.class));
+        DownloadService svc = new DownloadService(mock(DownloadQueue.class), status, mock(DevReportService.class));
         assertNull(svc.getFileResource("../secret"));
         assertEquals(DownloadState.EXPIRED, svc.getDownloadStatus(List.of("bxss.me")).get("bxss.me").getState());
         verifyNoInteractions(status);
