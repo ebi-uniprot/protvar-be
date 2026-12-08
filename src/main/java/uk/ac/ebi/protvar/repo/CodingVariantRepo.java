@@ -121,10 +121,21 @@ public class CodingVariantRepo {
         if (!byIds) where.add("is_canonical");
         where.addAll(filters(request, params));
 
+        String idSql = byIds ? idPositions(request, params) : null;
+        if (byIds) {
+            // the identifiers' position range per chromosome, added as plain values next to the join: narrows the
+            // scan to the identifiers' region; no positions, no rows
+            List<Object[]> spans = withTimeout(PAGE_TIMEOUT_SECONDS).query(
+                    "SELECT id_chr, min(id_pos), max(id_pos) FROM (" + idSql + ") p GROUP BY id_chr", params,
+                    (rs, i) -> new Object[]{rs.getString(1), rs.getInt(2), rs.getInt(3)});
+            if (spans.isEmpty()) return isDownload ? new PageImpl<>(List.of()) : Page.empty(pageable);
+            where.add(spanCondition(spans, params));
+        }
+
         String sortColumn = request.getSort() == null ? null : SORT_COLUMNS.get(request.getSort().toLowerCase());
         if (sortColumn != null) where.add(sortColumn + " IS NOT NULL");
         String from = "FROM " + table
-                + (byIds ? "\nJOIN (" + idPositions(request, params) + ") ids"
+                + (byIds ? "\nJOIN (" + idSql + ") ids"
                            + " ON ids.id_chr = chromosome AND ids.id_pos = position" : "")
                 + (where.isEmpty() ? "" : "\nWHERE " + String.join("\n  AND ", where));
         String dir = "asc".equalsIgnoreCase(request.getOrder()) ? " ASC" : " DESC";
@@ -297,6 +308,18 @@ public class CodingVariantRepo {
         if (Boolean.TRUE.equals(r.getActsite())) c.add("actsite");
         if (Boolean.TRUE.equals(r.getTransmem())) c.add("transmem");
         return c;
+    }
+
+    /** (chromosome, min position, max position) per chromosome as one condition: a range per chromosome, ORed. */
+    String spanCondition(List<Object[]> spans, MapSqlParameterSource params) {
+        List<String> or = new ArrayList<>();
+        for (int i = 0; i < spans.size(); i++) {
+            or.add("(chromosome = :spanChr" + i + " AND position BETWEEN :spanMin" + i + " AND :spanMax" + i + ")");
+            params.addValue("spanChr" + i, spans.get(i)[0])
+                  .addValue("spanMin" + i, spans.get(i)[1])
+                  .addValue("spanMax" + i, spans.get(i)[2]);
+        }
+        return or.size() == 1 ? or.get(0) : "(" + String.join(" OR ", or) + ")";
     }
 
     private static String real(String param) {

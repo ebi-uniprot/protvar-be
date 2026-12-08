@@ -186,4 +186,19 @@ class CodingVariantRepoTest {
         filters(r, p);
         assertEquals(7, p.getValue("curatedMask"));
     }
+
+    @Test
+    void spanConditionOneRangePerChromosome() {
+        MapSqlParameterSource p = new MapSqlParameterSource();
+        assertEquals("(chromosome = :spanChr0 AND position BETWEEN :spanMin0 AND :spanMax0)",
+                repo.spanCondition(List.<Object[]>of(new Object[]{"21", 100, 200}), p));
+        assertEquals("21", p.getValue("spanChr0"));
+        assertEquals(200, p.getValue("spanMax0"));
+
+        p = new MapSqlParameterSource();
+        assertEquals("((chromosome = :spanChr0 AND position BETWEEN :spanMin0 AND :spanMax0)"
+                        + " OR (chromosome = :spanChr1 AND position BETWEEN :spanMin1 AND :spanMax1))",
+                repo.spanCondition(List.of(new Object[]{"21", 100, 200}, new Object[]{"X", 5, 9}), p));
+        assertEquals("X", p.getValue("spanChr1"));
+    }
 }
